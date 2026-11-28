@@ -244,14 +244,14 @@ export function CommunityHubView({
             </label>
 
             {formError && (
-              <p className="flex items-start gap-1.5 text-xs text-rose-700 dark:text-rose-400">
+              <p role="alert" className="flex items-start gap-1.5 text-xs text-rose-700 dark:text-rose-400">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
               </p>
             )}
 
             {formSuccess && (
-              <p className="flex items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
+              <p role="status" aria-live="polite" className="flex items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formSuccess}</span>
               </p>
@@ -336,6 +336,7 @@ export function CommunityHubView({
 
               <button
                 type="button"
+                aria-pressed={cityOnly}
                 onClick={() => setCityOnly((v) => !v)}
                 className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                   cityOnly

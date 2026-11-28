@@ -305,6 +305,7 @@ export function ProfileSettingsView({
                 max={300}
                 step={10}
                 value={alertThresholdAqi}
+                aria-valuetext={`US AQI ${alertThresholdAqi}`}
                 onChange={(e) => setAlertThresholdAqi(Number(e.target.value))}
                 className="mt-2 w-full accent-sky-600"
               />

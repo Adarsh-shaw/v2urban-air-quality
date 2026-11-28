@@ -7,7 +7,11 @@ import type {
   ReportCategory,
   UserProfile,
 } from '../../src/types/airaware.ts';
-import { moderateCommunityText, sanitizePlainText } from '../security.ts';
+import {
+  containsDisallowedPiiOrLinks,
+  moderateCommunityText,
+  sanitizePlainText,
+} from '../security.ts';
 import { PRESET_LOCATIONS } from './environmentalService.ts';
 
 interface StoreSchema {
@@ -329,6 +333,9 @@ export async function getCommunitySummary(
   };
 }
 
+/**
+ * Creates and persists a moderated neighborhood pollution or clean-air initiative report.
+ */
 export async function createCommunityReport(input: {
   authorAlias?: string;
   city?: string;
@@ -350,6 +357,12 @@ export async function createCommunityReport(input: {
   }
 
   const authorAlias = sanitizePlainText(input.authorAlias, 36) || 'Community Member';
+  for (const field of [authorAlias, city, neighborhood]) {
+    const fieldCheck = containsDisallowedPiiOrLinks(field);
+    if (!fieldCheck.ok) {
+      throw new Error(fieldCheck.reason);
+    }
+  }
   const validCategories: ReportCategory[] = [
     'smoke_burning',
     'traffic_hotspot',

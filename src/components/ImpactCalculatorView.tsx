@@ -120,6 +120,7 @@ export function ImpactCalculatorView({
               max={80}
               step={1}
               value={inputs.commuteKmPerDay}
+              aria-valuetext={`${inputs.commuteKmPerDay} kilometers per day`}
               onChange={(e) => updateField('commuteKmPerDay', Number(e.target.value))}
               className="mt-2 w-full accent-emerald-600"
             />
@@ -136,6 +137,7 @@ export function ImpactCalculatorView({
               max={7}
               step={1}
               value={inputs.carDaysSwitchedToTransit}
+              aria-valuetext={`${inputs.carDaysSwitchedToTransit} days per week`}
               onChange={(e) => updateField('carDaysSwitchedToTransit', Number(e.target.value))}
               className="mt-2 w-full accent-emerald-600"
             />
@@ -152,6 +154,7 @@ export function ImpactCalculatorView({
               max={14}
               step={1}
               value={inputs.shortTripsEliminatedPerWeek}
+              aria-valuetext={`${inputs.shortTripsEliminatedPerWeek} trips per week`}
               onChange={(e) => updateField('shortTripsEliminatedPerWeek', Number(e.target.value))}
               className="mt-2 w-full accent-emerald-600"
             />
@@ -168,6 +171,7 @@ export function ImpactCalculatorView({
               max={12}
               step={1}
               value={inputs.efficientApplianceHoursPerDay}
+              aria-valuetext={`${inputs.efficientApplianceHoursPerDay} hours per day`}
               onChange={(e) => updateField('efficientApplianceHoursPerDay', Number(e.target.value))}
               className="mt-2 w-full accent-emerald-600"
             />
@@ -184,6 +188,7 @@ export function ImpactCalculatorView({
               max={4}
               step={0.5}
               value={inputs.thermostatAdjustmentDegC}
+              aria-valuetext={`${inputs.thermostatAdjustmentDegC} degrees Celsius`}
               onChange={(e) => updateField('thermostatAdjustmentDegC', Number(e.target.value))}
               className="mt-2 w-full accent-emerald-600"
             />
@@ -200,6 +205,7 @@ export function ImpactCalculatorView({
               max={14}
               step={1}
               value={inputs.renewableOrLowCarbonMealsPerWeek}
+              aria-valuetext={`${inputs.renewableOrLowCarbonMealsPerWeek} meals per week`}
               onChange={(e) => updateField('renewableOrLowCarbonMealsPerWeek', Number(e.target.value))}
               className="mt-2 w-full accent-emerald-600"
             />

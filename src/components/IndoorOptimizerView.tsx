@@ -206,6 +206,7 @@ export function IndoorOptimizerView({ env, profile }: IndoorOptimizerViewProps) 
             <button
               key={tab.id}
               type="button"
+              aria-pressed={filter === tab.id}
               onClick={() => setFilter(tab.id)}
               className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors whitespace-nowrap ${
                 filter === tab.id

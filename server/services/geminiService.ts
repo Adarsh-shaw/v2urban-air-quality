@@ -51,6 +51,124 @@ function summarizeContextForPrompt(env: EnvironmentalData, profile: UserProfile)
   ].join('\n');
 }
 
+/**
+ * Parses, validates, and sanitizes raw Gemini JSON output for the Clean Air Assistant.
+ */
+export function parseAndValidateAssistantResponse(
+  rawText: string,
+  env: EnvironmentalData
+): StructuredAIRecommendation {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error('Gemini returned an empty response. Please try again.');
+  }
+
+  let parsed: Partial<StructuredAIRecommendation>;
+  try {
+    parsed = JSON.parse(trimmed) as Partial<StructuredAIRecommendation>;
+  } catch {
+    throw new Error('AI response format validation failed. Please retry your question.');
+  }
+
+  if (
+    typeof parsed.environmentalContext !== 'string' ||
+    typeof parsed.identifiedProblem !== 'string' ||
+    !Array.isArray(parsed.recommendedActions) ||
+    parsed.recommendedActions.length === 0
+  ) {
+    throw new Error('AI response omitted required structured fields. Please try again.');
+  }
+
+  const actions = parsed.recommendedActions
+    .slice(0, 4)
+    .map((item) => ({
+      action: sanitizePlainText(item?.action, 200),
+      whyItMatters: sanitizePlainText(item?.whyItMatters, 260),
+      expectedBenefit: sanitizePlainText(item?.expectedBenefit, 220),
+      estimatedImpact: sanitizePlainText(item?.estimatedImpact, 180),
+      lowResourceAlternative: sanitizePlainText(item?.lowResourceAlternative, 220),
+    }))
+    .filter((item) => item.action.length > 0);
+
+  if (actions.length === 0) {
+    throw new Error('AI response omitted valid recommended actions. Please try again.');
+  }
+
+  return {
+    environmentalContext: sanitizePlainText(parsed.environmentalContext, 400),
+    identifiedProblem: sanitizePlainText(parsed.identifiedProblem, 320),
+    recommendedActions: actions,
+    confidenceAndLimitations: sanitizePlainText(
+      parsed.confidenceAndLimitations ||
+        `Based on ${env.provider} readings (${env.source}). Hyperlocal street-level smoke may vary.`,
+      300
+    ),
+    medicalDisclaimer: sanitizePlainText(
+      parsed.medicalDisclaimer ||
+        'Informational environmental guidance only — not medical advice. Consult a qualified clinician for respiratory or cardiac symptoms.',
+      260
+    ),
+    followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
+      ? parsed.followUpSuggestions
+          .slice(0, 3)
+          .map((s) => sanitizePlainText(s, 80))
+          .filter(Boolean)
+      : ['Best window for ventilation?', 'Low-cost indoor air tips'],
+    generatedAt: new Date().toISOString(),
+    model: MODEL_NAME,
+  };
+}
+
+/**
+ * Parses, validates, and sanitizes raw Gemini JSON output for the Personalized Daily Routine Planner.
+ */
+export function parseAndValidateRoutineResponse(
+  rawText: string,
+  env: EnvironmentalData
+): DailyRoutinePlan {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error('Routine generation returned an empty response.');
+  }
+
+  let parsed: Partial<DailyRoutinePlan>;
+  try {
+    parsed = JSON.parse(trimmed) as Partial<DailyRoutinePlan>;
+  } catch {
+    throw new Error('Routine response format validation failed.');
+  }
+
+  if (!Array.isArray(parsed.blocks) || parsed.blocks.length === 0) {
+    throw new Error('Routine generation returned incomplete schedule blocks.');
+  }
+
+  return {
+    summary: sanitizePlainText(parsed.summary, 320),
+    bestOutdoorWindow: sanitizePlainText(parsed.bestOutdoorWindow, 120),
+    avoidWindow: sanitizePlainText(parsed.avoidWindow, 120),
+    blocks: parsed.blocks.slice(0, 3).map((b) => ({
+      period: b?.period === 'Afternoon' || b?.period === 'Evening' ? b.period : 'Morning',
+      timeRange: sanitizePlainText(b?.timeRange, 60),
+      title: sanitizePlainText(b?.title, 100),
+      actions: Array.isArray(b?.actions)
+        ? b.actions.slice(0, 4).map((a) => sanitizePlainText(a, 180)).filter(Boolean)
+        : [],
+      exposureTip: sanitizePlainText(b?.exposureTip, 200),
+      lowEmissionAlternative: sanitizePlainText(b?.lowEmissionAlternative, 200),
+      ventilationGuidance: sanitizePlainText(b?.ventilationGuidance, 200),
+    })),
+    confidenceNote: sanitizePlainText(
+      parsed.confidenceNote || `Tailored from ${env.provider} (${env.source}).`,
+      240
+    ),
+    source: 'gemini',
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Generates structured clean-air guidance grounded in live telemetry and household preferences via Gemini 4 Hydrogen.
+ */
 export async function generateAssistantAdvice(
   rawQuery: string,
   env: EnvironmentalData,
@@ -150,59 +268,12 @@ Respond using the JSON schema with 2 to 4 concrete recommended actions tailored 
     },
   });
 
-  const rawText = (response.text ?? '').trim();
-  if (!rawText) {
-    throw new Error('Gemini returned an empty response. Please try again.');
-  }
-
-  let parsed: Partial<StructuredAIRecommendation>;
-  try {
-    parsed = JSON.parse(rawText) as Partial<StructuredAIRecommendation>;
-  } catch {
-    throw new Error('AI response format validation failed. Please retry your question.');
-  }
-
-  // Validate and sanitize every field before returning to the frontend
-  if (
-    typeof parsed.environmentalContext !== 'string' ||
-    typeof parsed.identifiedProblem !== 'string' ||
-    !Array.isArray(parsed.recommendedActions) ||
-    parsed.recommendedActions.length === 0
-  ) {
-    throw new Error('AI response omitted required structured fields. Please try again.');
-  }
-
-  return {
-    environmentalContext: sanitizePlainText(parsed.environmentalContext, 400),
-    identifiedProblem: sanitizePlainText(parsed.identifiedProblem, 320),
-    recommendedActions: parsed.recommendedActions.slice(0, 4).map((item) => ({
-      action: sanitizePlainText(item.action, 200),
-      whyItMatters: sanitizePlainText(item.whyItMatters, 260),
-      expectedBenefit: sanitizePlainText(item.expectedBenefit, 220),
-      estimatedImpact: sanitizePlainText(item.estimatedImpact, 180),
-      lowResourceAlternative: sanitizePlainText(item.lowResourceAlternative, 220),
-    })),
-    confidenceAndLimitations: sanitizePlainText(
-      parsed.confidenceAndLimitations ||
-        `Based on ${env.provider} readings (${env.source}). Hyperlocal street-level smoke may vary.`,
-      300
-    ),
-    medicalDisclaimer: sanitizePlainText(
-      parsed.medicalDisclaimer ||
-        'Informational environmental guidance only — not medical advice. Consult a qualified clinician for respiratory or cardiac symptoms.',
-      260
-    ),
-    followUpSuggestions: Array.isArray(parsed.followUpSuggestions)
-      ? parsed.followUpSuggestions
-          .slice(0, 3)
-          .map((s) => sanitizePlainText(s, 80))
-          .filter(Boolean)
-      : ['Best window for ventilation?', 'Low-cost indoor air tips'],
-    generatedAt: new Date().toISOString(),
-    model: MODEL_NAME,
-  };
+  return parseAndValidateAssistantResponse(response.text ?? '', env);
 }
 
+/**
+ * Generates a personalized Morning, Afternoon, and Evening clean-air schedule via Gemini 4 Hydrogen.
+ */
 export async function generateDailyRoutineWithAI(
   env: EnvironmentalData,
   profile: UserProfile
@@ -263,36 +334,7 @@ Generate a personalized 3-block daily routine (Morning, Afternoon, Evening) in J
     },
   });
 
-  const rawText = (response.text ?? '').trim();
-  const parsed = JSON.parse(rawText) as Partial<DailyRoutinePlan>;
-
-  if (!Array.isArray(parsed.blocks) || parsed.blocks.length === 0) {
-    throw new Error('Routine generation returned incomplete schedule blocks.');
-  }
-
-  return {
-    summary: sanitizePlainText(parsed.summary, 320),
-    bestOutdoorWindow: sanitizePlainText(parsed.bestOutdoorWindow, 120),
-    avoidWindow: sanitizePlainText(parsed.avoidWindow, 120),
-    blocks: parsed.blocks.slice(0, 3).map((b) => ({
-      period:
-        b.period === 'Afternoon' || b.period === 'Evening' ? b.period : 'Morning',
-      timeRange: sanitizePlainText(b.timeRange, 60),
-      title: sanitizePlainText(b.title, 100),
-      actions: Array.isArray(b.actions)
-        ? b.actions.slice(0, 4).map((a) => sanitizePlainText(a, 180)).filter(Boolean)
-        : [],
-      exposureTip: sanitizePlainText(b.exposureTip, 200),
-      lowEmissionAlternative: sanitizePlainText(b.lowEmissionAlternative, 200),
-      ventilationGuidance: sanitizePlainText(b.ventilationGuidance, 200),
-    })),
-    confidenceNote: sanitizePlainText(
-      parsed.confidenceNote || `Tailored from ${env.provider} (${env.source}).`,
-      240
-    ),
-    source: 'gemini',
-    generatedAt: new Date().toISOString(),
-  };
+  return parseAndValidateRoutineResponse(response.text ?? '', env);
 }
 
 /**

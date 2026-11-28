@@ -2,6 +2,7 @@ import {
   Bot,
   CalendarClock,
   CarFront,
+  Compass,
   Home,
   Leaf,
   Settings,
@@ -21,6 +22,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: typeof Home }> = [
   { id: 'home', label: 'Home', icon: Home },
+  { id: 'overview', label: 'Overview', icon: Compass },
   { id: 'assistant', label: 'AI Assistant', icon: Bot },
   { id: 'planner', label: 'Daily Planner', icon: CalendarClock },
   { id: 'indoor', label: 'Indoor Air Optimizer', icon: Wind },

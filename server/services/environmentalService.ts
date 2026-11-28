@@ -5,7 +5,7 @@ import type {
   HourlyPoint,
   LocationInfo,
 } from '../../src/types/airaware.ts';
-import { sanitizePlainText } from '../security.ts';
+import { isValidCoord, sanitizePlainText } from '../security.ts';
 
 export const PRESET_LOCATIONS: LocationInfo[] = [
   {
@@ -82,6 +82,9 @@ interface CacheEntry {
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 const envCache = new Map<string, CacheEntry>();
 
+/**
+ * Classifies a numeric US EPA AQI score into 6 accessible severity bands.
+ */
 export function classifyAqi(aqi: number): AqiSeverity {
   if (aqi <= 50) {
     return {
@@ -154,6 +157,9 @@ function formatHourLabel(isoTime: string): string {
   return `${hour - 12}PM`;
 }
 
+/**
+ * Searches preset urban hubs and Open-Meteo's geocoding endpoint for matching cities.
+ */
 export async function searchLocations(query: string): Promise<LocationInfo[]> {
   const cleaned = sanitizePlainText(query, 80);
   if (!cleaned) return PRESET_LOCATIONS;
@@ -205,7 +211,13 @@ export async function searchLocations(query: string): Promise<LocationInfo[]> {
   }
 }
 
+/**
+ * Fetches live Open-Meteo AQI and weather data with a 10-minute coordinate cache and explicit fallback labeling.
+ */
 export async function getEnvironmentalData(location: LocationInfo): Promise<EnvironmentalData> {
+  if (!isValidCoord(location.latitude, location.longitude)) {
+    throw new Error('Invalid geographic coordinates provided.');
+  }
   const cacheKey = `${location.latitude.toFixed(2)},${location.longitude.toFixed(2)}`;
   const cached = envCache.get(cacheKey);
   const nowMs = Date.now();

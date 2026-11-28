@@ -148,6 +148,7 @@ export function MobilityAdvisorView({ env, profile }: MobilityAdvisorViewProps) 
               min={1}
               max={40}
               value={distanceKm}
+              aria-valuetext={`${distanceKm} kilometers one way`}
               onChange={(e) => setDistanceKm(Number(e.target.value))}
               className="mt-2 w-full accent-sky-600"
             />
@@ -160,6 +161,7 @@ export function MobilityAdvisorView({ env, profile }: MobilityAdvisorViewProps) 
               min={1}
               max={7}
               value={tripsPerWeek}
+              aria-valuetext={`${tripsPerWeek} days per week`}
               onChange={(e) => setTripsPerWeek(Number(e.target.value))}
               className="mt-2 w-full accent-sky-600"
             />

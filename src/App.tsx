@@ -2,9 +2,13 @@ import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { BellRing, Sparkles, X } from 'lucide-react';
 import { AIAssistantPanel } from './components/AIAssistantPanel';
 import { DashboardView } from './components/DashboardView';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 
+const LandingView = lazy(() =>
+  import('./components/LandingView').then((m) => ({ default: m.LandingView }))
+);
 const CommunityHubView = lazy(() =>
   import('./components/CommunityHubView').then((m) => ({ default: m.CommunityHubView }))
 );
@@ -325,118 +329,124 @@ export default function App() {
               </div>
             )}
 
-            {activeSection === 'home' && (
-              <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                <div className={dockedAssistantOpen ? 'xl:col-span-8' : 'xl:col-span-12'}>
-                  <DashboardView
-                    env={env}
-                    loadingEnv={loadingEnv}
-                    onRefreshEnv={() => void loadEnvironmentalContext(profile.city, profile)}
-                    routinePreview={routinePlan}
-                    impactResult={impactResult}
-                    community={community}
-                    onNavigate={setActiveSection}
-                    onQuickAskAI={handleQuickAskAI}
-                  />
+            <ErrorBoundary onReset={() => setActiveSection('home')}>
+              {activeSection === 'home' && (
+                <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+                  <div className={dockedAssistantOpen ? 'xl:col-span-8' : 'xl:col-span-12'}>
+                    <DashboardView
+                      env={env}
+                      loadingEnv={loadingEnv}
+                      onRefreshEnv={() => void loadEnvironmentalContext(profile.city, profile)}
+                      routinePreview={routinePlan}
+                      impactResult={impactResult}
+                      community={community}
+                      onNavigate={setActiveSection}
+                      onQuickAskAI={handleQuickAskAI}
+                    />
 
-                  {!dockedAssistantOpen && (
-                    <div className="mt-4 flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => setDockedAssistantOpen(true)}
-                        className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-sky-700"
-                      >
-                        <Sparkles className="h-4 w-4" />
-                        <span>Open AI Assistant Panel</span>
-                      </button>
+                    {!dockedAssistantOpen && (
+                      <div className="mt-4 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setDockedAssistantOpen(true)}
+                          className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-sky-700"
+                        >
+                          <Sparkles className="h-4 w-4" />
+                          <span>Open AI Assistant Panel</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {dockedAssistantOpen && (
+                    <div className="xl:col-span-4">
+                      <div className="xl:sticky xl:top-20 xl:h-[calc(100vh-6.5rem)]">
+                        <AIAssistantPanel
+                          mode="docked"
+                          env={env}
+                          location={profile.city}
+                          profileId={profileId}
+                          onCloseDocked={() => setDockedAssistantOpen(false)}
+                          initialPrompt={queuedAiPrompt}
+                          onConsumeInitialPrompt={() => setQueuedAiPrompt(null)}
+                        />
+                      </div>
                     </div>
                   )}
                 </div>
+              )}
 
-                {dockedAssistantOpen && (
-                  <div className="xl:col-span-4">
-                    <div className="xl:sticky xl:top-20 xl:h-[calc(100vh-6.5rem)]">
-                      <AIAssistantPanel
-                        mode="docked"
-                        env={env}
-                        location={profile.city}
-                        profileId={profileId}
-                        onCloseDocked={() => setDockedAssistantOpen(false)}
-                        initialPrompt={queuedAiPrompt}
-                        onConsumeInitialPrompt={() => setQueuedAiPrompt(null)}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {activeSection === 'assistant' && (
-              <div className="mx-auto max-w-4xl">
-                <AIAssistantPanel
-                  mode="full"
-                  env={env}
-                  location={profile.city}
-                  profileId={profileId}
-                  initialPrompt={queuedAiPrompt}
-                  onConsumeInitialPrompt={() => setQueuedAiPrompt(null)}
-                />
-              </div>
-            )}
-
-            <Suspense
-              fallback={
-                <div className="space-y-4 animate-pulse" aria-label="Loading module">
-                  <div className="h-36 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-                  <div className="h-64 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+              {activeSection === 'assistant' && (
+                <div className="mx-auto max-w-4xl">
+                  <AIAssistantPanel
+                    mode="full"
+                    env={env}
+                    location={profile.city}
+                    profileId={profileId}
+                    initialPrompt={queuedAiPrompt}
+                    onConsumeInitialPrompt={() => setQueuedAiPrompt(null)}
+                  />
                 </div>
-              }
-            >
-              {activeSection === 'planner' && (
-                <DailyPlannerView
-                  env={env}
-                  profile={profile}
-                  plan={routinePlan}
-                  onPlanUpdated={setRoutinePlan}
-                  onGoToProfile={() => setActiveSection('profile')}
-                />
               )}
 
-              {activeSection === 'indoor' && (
-                <IndoorOptimizerView env={env} profile={profile} />
-              )}
+              <Suspense
+                fallback={
+                  <div className="space-y-4 animate-pulse" role="status" aria-live="polite" aria-label="Loading module">
+                    <div className="h-36 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+                    <div className="h-64 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+                  </div>
+                }
+              >
+                {activeSection === 'overview' && (
+                  <LandingView env={env} onNavigate={setActiveSection} />
+                )}
 
-              {activeSection === 'mobility' && (
-                <MobilityAdvisorView env={env} profile={profile} />
-              )}
+                {activeSection === 'planner' && (
+                  <DailyPlannerView
+                    env={env}
+                    profile={profile}
+                    plan={routinePlan}
+                    onPlanUpdated={setRoutinePlan}
+                    onGoToProfile={() => setActiveSection('profile')}
+                  />
+                )}
 
-              {activeSection === 'calculator' && (
-                <ImpactCalculatorView
-                  inputs={impactInputs}
-                  result={impactResult}
-                  onChangeInputs={setImpactInputs}
-                  onResultUpdated={setImpactResult}
-                />
-              )}
+                {activeSection === 'indoor' && (
+                  <IndoorOptimizerView env={env} profile={profile} />
+                )}
 
-              {activeSection === 'community' && (
-                <CommunityHubView
-                  community={community}
-                  activeLocation={profile.city}
-                  profileId={profileId}
-                  onRefreshCommunity={() => void refreshCommunity()}
-                />
-              )}
+                {activeSection === 'mobility' && (
+                  <MobilityAdvisorView env={env} profile={profile} />
+                )}
 
-              {activeSection === 'profile' && (
-                <ProfileSettingsView
-                  profile={profile}
-                  hasSavedProfile={hasSavedProfile}
-                  onSaveProfile={handleSaveProfile}
-                  onDeleteProfile={handleDeleteProfile}
-                />
-              )}
-            </Suspense>
+                {activeSection === 'calculator' && (
+                  <ImpactCalculatorView
+                    inputs={impactInputs}
+                    result={impactResult}
+                    onChangeInputs={setImpactInputs}
+                    onResultUpdated={setImpactResult}
+                  />
+                )}
+
+                {activeSection === 'community' && (
+                  <CommunityHubView
+                    community={community}
+                    activeLocation={profile.city}
+                    profileId={profileId}
+                    onRefreshCommunity={() => void refreshCommunity()}
+                  />
+                )}
+
+                {activeSection === 'profile' && (
+                  <ProfileSettingsView
+                    profile={profile}
+                    hasSavedProfile={hasSavedProfile}
+                    onSaveProfile={handleSaveProfile}
+                    onDeleteProfile={handleDeleteProfile}
+                  />
+                )}
+              </Suspense>
+            </ErrorBoundary>
           </main>
         </div>
       </div>

@@ -224,3 +224,69 @@ test('Disallowed CORS origin is blocked on API routes', async () => {
     assert.equal(res.status, 403);
   });
 });
+
+test('Malformed JSON request body returns clean 400 JSON without HTML stack trace', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/impact/calculate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"commuteKmPerDay": ',
+    });
+    assert.equal(res.status, 400);
+    const contentType = res.headers.get('content-type') || '';
+    assert.ok(contentType.includes('application/json'));
+    const body = (await res.json()) as { error: string };
+    assert.equal(body.error, 'Malformed JSON request body.');
+  });
+});
+
+test('Verify and join return 404 JSON for nonexistent community report or challenge IDs', async () => {
+  await withServer(async (baseUrl) => {
+    const repRes = await fetch(`${baseUrl}/api/community/reports/rep-nonexistent-999/verify`, {
+      method: 'POST',
+    });
+    assert.equal(repRes.status, 404);
+
+    const chalRes = await fetch(`${baseUrl}/api/community/challenges/chal-nonexistent-999/join`, {
+      method: 'POST',
+    });
+    assert.equal(chalRes.status, 404);
+  });
+});
+
+test('environmentalService validates coordinates directly and returns explicit fallback when upstream fetch fails', async () => {
+  const { getEnvironmentalData, PRESET_LOCATIONS } = await import(
+    '../server/services/environmentalService.ts'
+  );
+  await assert.rejects(
+    () =>
+      getEnvironmentalData({
+        ...PRESET_LOCATIONS[0],
+        latitude: 120,
+        longitude: 88,
+      }),
+    /Invalid geographic coordinates/
+  );
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () => {
+    throw new Error('Simulated network outage');
+  }) as typeof fetch;
+
+  try {
+    const offline = await getEnvironmentalData({
+      id: 'offline-test-city',
+      name: 'Offline Test City',
+      region: 'Test',
+      country: 'Test',
+      latitude: 27.1767,
+      longitude: 78.0081,
+    });
+    assert.equal(offline.source, 'fallback');
+    assert.equal(offline.isStale, true);
+    assert.ok(offline.notice?.toLowerCase().includes('baseline estimate'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+

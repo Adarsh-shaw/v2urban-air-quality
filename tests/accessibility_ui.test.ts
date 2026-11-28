@@ -31,7 +31,7 @@ test('index.html and src/index.css enforce accessibility, metadata, dark theme, 
   assert.ok(css.includes('tabular-nums'));
 });
 
-test('Frontend source adheres to security, iframe, and WCAG accessibility invariants', () => {
+test('Frontend source adheres to security, iframe, TypeScript cleanliness, and WCAG accessibility invariants', () => {
   const srcFiles = readAllSrcFiles(path.join(ROOT, 'src'));
   assert.ok(srcFiles.length > 0);
 
@@ -53,14 +53,42 @@ test('Frontend source adheres to security, iframe, and WCAG accessibility invari
       false,
       `${file} must never import @google/genai on client`
     );
+    assert.equal(
+      content.includes('@ts-ignore') || content.includes('@ts-nocheck'),
+      false,
+      `${file} must not suppress TypeScript compiler checks`
+    );
   }
 
   const appTsx = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8');
   assert.ok(appTsx.includes('Skip to main content'));
   assert.ok(appTsx.includes('<main id="main-content"'));
+  assert.ok(appTsx.includes('ErrorBoundary'));
   assert.ok(appTsx.includes('React.lazy') || appTsx.includes('lazy(() =>'));
 
+  const trendTsx = fs.readFileSync(path.join(ROOT, 'src/components/AqiTrendCard.tsx'), 'utf8');
+  assert.ok(trendTsx.includes('showChartTable'), 'Chart must provide accessible data table toggle');
+  assert.ok(trendTsx.includes('aria-pressed'), 'Trend toggles must expose aria-pressed state');
+  assert.ok(trendTsx.includes('aria-live="polite"'), 'Trend range updates must announce politely');
+
+  const gaugeTsx = fs.readFileSync(path.join(ROOT, 'src/components/AqiGaugeCard.tsx'), 'utf8');
+  assert.ok(gaugeTsx.includes('env.severity.shortLabel'), 'AQI severity must display explicit text label');
+});
+
+test('Interactive sliders expose aria-valuetext and layout uses responsive breakpoints cleanly', () => {
+  const impactTsx = fs.readFileSync(path.join(ROOT, 'src/components/ImpactCalculatorView.tsx'), 'utf8');
+  assert.ok(impactTsx.includes('aria-valuetext'), 'Impact sliders must expose aria-valuetext');
+
+  const mobilityTsx = fs.readFileSync(path.join(ROOT, 'src/components/MobilityAdvisorView.tsx'), 'utf8');
+  assert.ok(mobilityTsx.includes('aria-valuetext'), 'Mobility sliders must expose aria-valuetext');
+
+  const profileTsx = fs.readFileSync(path.join(ROOT, 'src/components/ProfileSettingsView.tsx'), 'utf8');
+  assert.ok(profileTsx.includes('aria-valuetext'), 'Profile threshold slider must expose aria-valuetext');
+
   const dashboardTsx = fs.readFileSync(path.join(ROOT, 'src/components/DashboardView.tsx'), 'utf8');
-  assert.ok(dashboardTsx.includes('showChartTable'), 'Chart must provide accessible data table toggle');
-  assert.ok(dashboardTsx.includes('env.severity.shortLabel'), 'AQI severity must display explicit text label');
+  assert.ok(dashboardTsx.includes('sm:') && dashboardTsx.includes('md:') && dashboardTsx.includes('lg:') && dashboardTsx.includes('xl:'));
+
+  const sidebarTsx = fs.readFileSync(path.join(ROOT, 'src/components/Sidebar.tsx'), 'utf8');
+  assert.ok(sidebarTsx.includes('role="dialog"') && sidebarTsx.includes('aria-modal="true"'));
+  assert.ok(sidebarTsx.includes('overview'), 'Sidebar must include Overview landing page navigation');
 });

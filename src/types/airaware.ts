@@ -231,6 +231,7 @@ export interface CommunitySummary {
 
 export type NavSection =
   | 'home'
+  | 'overview'
   | 'assistant'
   | 'planner'
   | 'indoor'

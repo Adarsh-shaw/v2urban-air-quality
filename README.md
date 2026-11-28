@@ -34,10 +34,11 @@ AirAware AI addresses this gap by:
 
 ## Core Features
 
-### 1. Intelligent Air Quality Dashboard (`DashboardView.tsx`)
-- **Live Environmental Telemetry**: US EPA AQI, PM2.5, PM10, NO₂, O₃, SO₂, CO, temperature, humidity, wind speed, and weather condition label.
+### 1. Overview & Intelligent Air Quality Dashboard (`LandingView.tsx` · `DashboardView.tsx`)
+- **Mission Overview (`Overview` tab)**: Frames the urban winter smog challenge, links to all four evidence-based pillars, and highlights transparent data provenance and privacy commitments.
+- **Live Environmental Telemetry (`AqiGaugeCard.tsx`, `PollutantMetricsGrid.tsx`)**: US EPA AQI, PM2.5, PM10, NO₂, O₃, SO₂, CO, temperature, humidity, wind speed, and weather condition label.
 - **Accessible Severity Scale**: 6-band US EPA scale (`Good`, `Moderate`, `Poor`, `Unhealthy`, `Very Poor`, `Severe`) pairing color, explicit text labels, icons, and a live position marker.
-- **Interactive Trend Visualization**: 24-hour and 5-day Recharts `AreaChart` with a one-click **Data Table** toggle for screen readers and exact tabular inspection.
+- **Interactive Trend Visualization (`AqiTrendCard.tsx`)**: 24-hour and 5-day Recharts `AreaChart` with `aria-pressed` range toggles and a one-click **Data Table** toggle for screen readers and exact tabular inspection.
 - **Data Provenance Transparency**: Explicitly labels readings as `Live Station Grid`, `Cached (10m)`, or `Estimated Baseline` (offline fallback)—never presenting estimates as live measurements.
 
 ### 2. GenAI Personal Assistant (`AIAssistantPanel.tsx`)
@@ -78,6 +79,8 @@ AirAware AI addresses this gap by:
 ---
 
 ## System Architecture
+
+See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for the full Mermaid system diagram, trust boundaries, and data-flow specification.
 
 ```text
 +------------------------------------------------------------------------+
@@ -132,17 +135,24 @@ AirAware AI addresses this gap by:
 
 ```text
 .
-├── server.ts                          # Express app factory, REST API routes, Vite/static serving
+├── ARCHITECTURE.md                    # Mermaid system architecture & trust-boundary specification
+├── server.ts                          # Express app factory, router mounting, error handlers, Vite/static serving
 ├── server/
-│   ├── security.ts                    # Sanitization, prompt-injection defense, moderation, CORS, rate limiter
+│   ├── security.ts                    # Sanitization, prompt-injection defense, PII moderation, CORS, rate limiter, JSON/global error handlers
+│   ├── routes/
+│   │   ├── aiRoutes.ts                # POST /api/ai/assistant, /api/ai/routine, /api/ai/routine/preview
+│   │   ├── communityRoutes.ts         # GET /api/community, POST reports, verify, challenge join
+│   │   ├── environmentRoutes.ts       # GET /api/locations/search, /api/environment
+│   │   ├── impactRoutes.ts            # POST /api/impact/calculate
+│   │   └── profileRoutes.ts           # GET/PUT/DELETE /api/profile
 │   ├── services/
 │   │   ├── environmentalService.ts    # Open-Meteo live AQI/weather/geocoding, 10m TTL cache, fallback baseline
-│   │   ├── geminiService.ts           # Server-side Gemini 4 Hydrogen assistant & routine planner
+│   │   ├── geminiService.ts           # Server-side Gemini 4 Hydrogen assistant, routine planner & JSON schema validators
 │   │   └── storeService.ts            # Atomic JSON file store for profiles, community reports, challenges
 │   └── utils/
 │       └── impactCalculator.ts        # Pure CO2 emission calculation engine & input clamping
 ├── src/
-│   ├── App.tsx                        # Root application state, routing, dark-mode persistence
+│   ├── App.tsx                        # Root application state, ErrorBoundary, lazy routes, dark-mode persistence
 │   ├── index.css                      # Tailwind v4 @custom-variant dark, typography, reduced-motion rules
 │   ├── main.tsx                       # React root mount
 │   ├── types/
@@ -153,20 +163,25 @@ AirAware AI addresses this gap by:
 │   │   └── aqiUi.ts                   # Accessible AQI color/icon/marker helpers
 │   └── components/
 │       ├── AIAssistantPanel.tsx       # Docked & full-screen GenAI conversational assistant
+│       ├── AqiGaugeCard.tsx           # US EPA AQI circular gauge, severity icon & 6-band scale bar
+│       ├── AqiTrendCard.tsx           # 24h / 5-day Recharts AreaChart with accessible Data Table toggle
 │       ├── CityAirArt.tsx             # Inline SVG skyline and park illustrations
 │       ├── CommunityHubView.tsx       # Local pollution reporting, confirmations, and pledges
 │       ├── DailyPlannerView.tsx       # Personalized Morning/Afternoon/Evening planner
-│       ├── DashboardView.tsx          # AQI gauge, pollutant sparklines, Recharts trend, quick actions
+│       ├── DashboardView.tsx          # Composed telemetry dashboard, plan preview, and quick actions
+│       ├── ErrorBoundary.tsx          # Accessible React error recovery boundary
 │       ├── ImpactCalculatorView.tsx   # Interactive CO2 impact sliders, chart, and methodology
 │       ├── IndoorOptimizerView.tsx    # Ventilation advisor, HEPA/DIY guides, myth-busting
+│       ├── LandingView.tsx            # Mission overview, problem framing, and pillar navigation
 │       ├── MobilityAdvisorView.tsx    # Exposure-aware commute mode comparison
+│       ├── PollutantMetricsGrid.tsx   # PM2.5, PM10, Temperature, Humidity cards with sparklines
 │       ├── ProfileSettingsView.tsx    # Household onboarding, preference editor, and data deletion
 │       ├── Sidebar.tsx                # Responsive desktop/mobile navigation drawer
 │       └── TopBar.tsx                 # City search, browser geolocation, alerts, theme toggle
 ├── tests/
-│   ├── accessibility_ui.test.ts       # WCAG 2.2 AA, dark-mode CSS, iframe & security checks
-│   ├── ai_validation.test.ts          # Routine safety rules, AQI windows & missing-key error handling
-│   ├── api.test.ts                    # Express integration, rate-limit, persistence & CORS tests
+│   ├── accessibility_ui.test.ts       # WCAG 2.2 AA, ErrorBoundary, responsive grids, dark-mode CSS & security checks
+│   ├── ai_validation.test.ts          # Gemini JSON schema validation, routine safety rules & missing-key error handling
+│   ├── api.test.ts                    # Express integration, malformed JSON, 404/400 errors, rate limits, fallback & CORS tests
 │   ├── impact.test.ts                 # AQI classification & impact calculator unit tests
 │   └── security.test.ts               # Sanitization, prompt-injection, and moderation tests
 ├── .env.example                       # Environment variable template

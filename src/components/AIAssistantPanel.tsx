@@ -301,7 +301,11 @@ export function AIAssistantPanel({
         )}
 
         {loading && (
-          <div className="rounded-2xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+          <div
+            role="status"
+            aria-live="polite"
+            className="rounded-2xl border border-slate-100 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-800/50"
+          >
             <div className="flex items-center gap-2 text-xs font-medium text-sky-700 dark:text-sky-400">
               <Sparkles className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
               <span>Analyzing live telemetry and household preferences...</span>
