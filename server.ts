@@ -73,6 +73,7 @@ export function createApp(): Express {
     try {
       const q = typeof req.query.q === 'string' ? req.query.q : '';
       const locations = await searchLocations(q);
+      res.setHeader('Cache-Control', 'public, max-age=120');
       res.json({ locations });
     } catch {
       res.status(500).json({ error: 'Unable to search locations right now.' });
@@ -100,6 +101,7 @@ export function createApp(): Express {
       }
 
       const data = await getEnvironmentalData(location);
+      res.setHeader('Cache-Control', 'private, max-age=60');
       res.json(data);
     } catch {
       res.status(500).json({ error: 'Failed to retrieve air quality telemetry.' });
@@ -245,7 +247,9 @@ export function createApp(): Express {
   app.get('/api/community', readLimiter, async (req, res) => {
     try {
       const city = typeof req.query.city === 'string' ? req.query.city : undefined;
-      const summary = await getCommunitySummary(city);
+      const rawProfileId = req.headers['x-profile-id'];
+      const profileId = isValidProfileId(rawProfileId) ? rawProfileId : undefined;
+      const summary = await getCommunitySummary(city, profileId);
       res.json(summary);
     } catch {
       res.status(500).json({ error: 'Unable to load community reports.' });
@@ -264,7 +268,9 @@ export function createApp(): Express {
 
   app.post('/api/community/reports/:id/verify', writeLimiter, async (req, res) => {
     try {
-      const report = await verifyCommunityReport(req.params.id);
+      const rawProfileId = req.headers['x-profile-id'];
+      const profileId = isValidProfileId(rawProfileId) ? rawProfileId : undefined;
+      const report = await verifyCommunityReport(req.params.id, profileId);
       res.json({ report });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not verify report.';
@@ -274,7 +280,9 @@ export function createApp(): Express {
 
   app.post('/api/community/challenges/:id/join', writeLimiter, async (req, res) => {
     try {
-      const challenge = await joinCommunityChallenge(req.params.id);
+      const rawProfileId = req.headers['x-profile-id'];
+      const profileId = isValidProfileId(rawProfileId) ? rawProfileId : undefined;
+      const challenge = await joinCommunityChallenge(req.params.id, profileId);
       res.json({ challenge });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Could not join challenge.';

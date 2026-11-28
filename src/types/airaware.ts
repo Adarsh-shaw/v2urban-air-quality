@@ -111,6 +111,8 @@ export interface UserProfile {
     morningDeparture: string;
     eveningReturn: string;
   };
+  alertThresholdAqi: number;
+  notificationsEnabled: boolean;
   updatedAt: string;
 }
 
@@ -206,6 +208,7 @@ export interface CommunityReport {
   description: string;
   createdAt: string;
   verifications: number;
+  verifiedByUser?: boolean;
 }
 
 export interface CommunityChallenge {
@@ -215,6 +218,7 @@ export interface CommunityChallenge {
   participants: number;
   targetLabel: string;
   co2PotentialKgPerWeek: number;
+  joinedByUser?: boolean;
 }
 
 export interface CommunitySummary {

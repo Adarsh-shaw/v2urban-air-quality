@@ -29,6 +29,16 @@ test('GET /api/health returns 200 ok', async () => {
   });
 });
 
+test('GET /api/locations/search returns preset matches cleanly', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/locations/search?q=Kolkata`);
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { locations: Array<{ name: string }> };
+    assert.ok(Array.isArray(body.locations));
+    assert.ok(body.locations.some((l) => l.name.toLowerCase().includes('kolkata')));
+  });
+});
+
 test('GET /api/environment rejects invalid coordinates with 400', async () => {
   await withServer(async (baseUrl) => {
     const res = await fetch(`${baseUrl}/api/environment?lat=199&lon=88`);
@@ -36,9 +46,12 @@ test('GET /api/environment rejects invalid coordinates with 400', async () => {
   });
 });
 
-test('Profile CRUD lifecycle (PUT -> GET -> DELETE) works cleanly', async () => {
+test('Profile CRUD lifecycle and missing header validation work cleanly', async () => {
   const testProfileId = 'hh_test_suite_0001';
   await withServer(async (baseUrl) => {
+    const missingRes = await fetch(`${baseUrl}/api/profile`);
+    assert.equal(missingRes.status, 400);
+
     const putRes = await fetch(`${baseUrl}/api/profile`, {
       method: 'PUT',
       headers: {
@@ -49,11 +62,17 @@ test('Profile CRUD lifecycle (PUT -> GET -> DELETE) works cleanly', async () => 
         displayName: 'Test Family',
         lifestyle: 'family_with_kids',
         primaryTransport: 'public_transit',
+        alertThresholdAqi: 120,
+        notificationsEnabled: true,
       }),
     });
     assert.equal(putRes.status, 200);
-    const putBody = (await putRes.json()) as { profile: { displayName: string } };
+    const putBody = (await putRes.json()) as {
+      profile: { displayName: string; alertThresholdAqi: number; notificationsEnabled: boolean };
+    };
     assert.equal(putBody.profile.displayName, 'Test Family');
+    assert.equal(putBody.profile.alertThresholdAqi, 120);
+    assert.equal(putBody.profile.notificationsEnabled, true);
 
     const getRes = await fetch(`${baseUrl}/api/profile`, {
       headers: { 'X-Profile-Id': testProfileId },
@@ -73,7 +92,25 @@ test('Profile CRUD lifecycle (PUT -> GET -> DELETE) works cleanly', async () => 
   });
 });
 
-test('POST /api/ai/assistant blocks empty query and prompt-injection attempts', async () => {
+test('POST /api/impact/calculate handles valid and clamped inputs', async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/api/impact/calculate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        commuteKmPerDay: 15,
+        carDaysSwitchedToTransit: 4,
+        shortTripsEliminatedPerWeek: 2,
+      }),
+    });
+    assert.equal(res.status, 200);
+    const body = (await res.json()) as { yearlyCo2SavedKg: number; monthlyCo2SavedKg: number };
+    assert.ok(body.yearlyCo2SavedKg > 0);
+    assert.ok(body.monthlyCo2SavedKg > 0);
+  });
+});
+
+test('POST /api/ai/assistant blocks empty query and prompt-injection attempts and enforces rate limit', async () => {
   await withServer(async (baseUrl) => {
     const emptyRes = await fetch(`${baseUrl}/api/ai/assistant`, {
       method: 'POST',
@@ -90,10 +127,26 @@ test('POST /api/ai/assistant blocks empty query and prompt-injection attempts', 
       }),
     });
     assert.equal(injRes.status, 400);
+
+    // Exhaust AI rate limit (15/min) on isolated test server instance
+    let hit429 = false;
+    for (let i = 0; i < 16; i++) {
+      const r = await fetch(`${baseUrl}/api/ai/assistant`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: '' }),
+      });
+      if (r.status === 429) {
+        hit429 = true;
+        break;
+      }
+    }
+    assert.equal(hit429, true, 'AI rate limiter should enforce 429 after 15 requests/min');
   });
 });
 
-test('POST /api/community/reports moderates PII/links and accepts valid reports', async () => {
+test('Community reports moderation and per-profile deduplicated verify/join persist cleanly', async () => {
+  const testProfileId = 'hh_comm_dedup_001';
   await withServer(async (baseUrl) => {
     const badRes = await fetch(`${baseUrl}/api/community/reports`, {
       method: 'POST',
@@ -121,6 +174,45 @@ test('POST /api/community/reports moderates PII/links and accepts valid reports'
       }),
     });
     assert.equal(goodRes.status, 201);
+    const created = (await goodRes.json()) as { report: { id: string; verifications: number } };
+
+    // Verify twice with same X-Profile-Id: should increment only once
+    const v1 = await fetch(`${baseUrl}/api/community/reports/${created.report.id}/verify`, {
+      method: 'POST',
+      headers: { 'X-Profile-Id': testProfileId },
+    });
+    assert.equal(v1.status, 200);
+    const v1Body = (await v1.json()) as { report: { verifications: number; verifiedByUser: boolean } };
+    assert.equal(v1Body.report.verifications, 2);
+    assert.equal(v1Body.report.verifiedByUser, true);
+
+    const v2 = await fetch(`${baseUrl}/api/community/reports/${created.report.id}/verify`, {
+      method: 'POST',
+      headers: { 'X-Profile-Id': testProfileId },
+    });
+    assert.equal(v2.status, 200);
+    const v2Body = (await v2.json()) as { report: { verifications: number } };
+    assert.equal(v2Body.report.verifications, 2);
+
+    // Join challenge and confirm GET /api/community reflects joinedByUser
+    const joinRes = await fetch(`${baseUrl}/api/community/challenges/chal-transit-3/join`, {
+      method: 'POST',
+      headers: { 'X-Profile-Id': testProfileId },
+    });
+    assert.equal(joinRes.status, 200);
+
+    const summaryRes = await fetch(`${baseUrl}/api/community`, {
+      headers: { 'X-Profile-Id': testProfileId },
+    });
+    assert.equal(summaryRes.status, 200);
+    const summary = (await summaryRes.json()) as {
+      reports: Array<{ id: string; verifiedByUser?: boolean }>;
+      challenges: Array<{ id: string; joinedByUser?: boolean }>;
+    };
+    const foundReport = summary.reports.find((r) => r.id === created.report.id);
+    const foundChallenge = summary.challenges.find((c) => c.id === 'chal-transit-3');
+    assert.equal(foundReport?.verifiedByUser, true);
+    assert.equal(foundChallenge?.joinedByUser, true);
   });
 });
 

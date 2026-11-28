@@ -14,6 +14,8 @@ interface StoreSchema {
   profiles: Record<string, UserProfile>;
   reports: CommunityReport[];
   challenges: CommunityChallenge[];
+  reportVerifiers: Record<string, string[]>;
+  challengeParticipants: Record<string, string[]>;
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -104,12 +106,16 @@ async function ensureStoreFile(): Promise<StoreSchema> {
       profiles: parsed.profiles ?? {},
       reports: Array.isArray(parsed.reports) ? parsed.reports : SEED_REPORTS,
       challenges: Array.isArray(parsed.challenges) ? parsed.challenges : SEED_CHALLENGES,
+      reportVerifiers: parsed.reportVerifiers ?? {},
+      challengeParticipants: parsed.challengeParticipants ?? {},
     };
   } catch {
     const initial: StoreSchema = {
       profiles: {},
       reports: SEED_REPORTS,
       challenges: SEED_CHALLENGES,
+      reportVerifiers: {},
+      challengeParticipants: {},
     };
     await writeAtomic(initial);
     return initial;
@@ -155,6 +161,8 @@ export function buildDefaultProfile(profileId: string): UserProfile {
       morningDeparture: '08:00',
       eveningReturn: '18:30',
     },
+    alertThresholdAqi: 150,
+    notificationsEnabled: false,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -251,6 +259,14 @@ export async function saveProfile(profileId: string, payload: Partial<UserProfil
           10
         ),
       },
+      alertThresholdAqi:
+        typeof payload.alertThresholdAqi === 'number' && Number.isFinite(payload.alertThresholdAqi)
+          ? Math.min(300, Math.max(50, Math.round(payload.alertThresholdAqi)))
+          : existing.alertThresholdAqi ?? 150,
+      notificationsEnabled:
+        typeof payload.notificationsEnabled === 'boolean'
+          ? payload.notificationsEnabled
+          : existing.notificationsEnabled ?? false,
       updatedAt: new Date().toISOString(),
     };
 
@@ -269,7 +285,10 @@ export async function deleteProfile(profileId: string): Promise<boolean> {
   });
 }
 
-export async function getCommunitySummary(cityFilter?: string): Promise<CommunitySummary> {
+export async function getCommunitySummary(
+  cityFilter?: string,
+  profileId?: string
+): Promise<CommunitySummary> {
   const store = await ensureStoreFile();
   const normalizedCity = cityFilter ? sanitizePlainText(cityFilter, 60).toLowerCase() : '';
 
@@ -294,8 +313,18 @@ export async function getCommunitySummary(cityFilter?: string): Promise<Communit
   return {
     totalReports: filteredReports.length,
     activeParticipants,
-    reports: filteredReports.slice(0, 40),
-    challenges: store.challenges,
+    reports: filteredReports.slice(0, 40).map((r) => ({
+      ...r,
+      verifiedByUser: profileId
+        ? (store.reportVerifiers[r.id] ?? []).includes(profileId)
+        : false,
+    })),
+    challenges: store.challenges.map((c) => ({
+      ...c,
+      joinedByUser: profileId
+        ? (store.challengeParticipants[c.id] ?? []).includes(profileId)
+        : false,
+    })),
     cityBreakdown,
   };
 }
@@ -355,26 +384,48 @@ export async function createCommunityReport(input: {
   });
 }
 
-export async function verifyCommunityReport(reportId: string): Promise<CommunityReport> {
+export async function verifyCommunityReport(
+  reportId: string,
+  profileId?: string
+): Promise<CommunityReport> {
   const cleanedId = sanitizePlainText(reportId, 48);
   return enqueueMutation((store) => {
     const target = store.reports.find((r) => r.id === cleanedId);
     if (!target) {
       throw new Error('Community observation not found.');
     }
+    const verifiers = store.reportVerifiers[cleanedId] ?? [];
+    if (profileId && verifiers.includes(profileId)) {
+      return { ...target, verifiedByUser: true };
+    }
+    if (profileId) {
+      verifiers.push(profileId);
+      store.reportVerifiers[cleanedId] = verifiers;
+    }
     target.verifications += 1;
-    return target;
+    return { ...target, verifiedByUser: Boolean(profileId) };
   });
 }
 
-export async function joinCommunityChallenge(challengeId: string): Promise<CommunityChallenge> {
+export async function joinCommunityChallenge(
+  challengeId: string,
+  profileId?: string
+): Promise<CommunityChallenge> {
   const cleanedId = sanitizePlainText(challengeId, 48);
   return enqueueMutation((store) => {
     const target = store.challenges.find((c) => c.id === cleanedId);
     if (!target) {
       throw new Error('Challenge not found.');
     }
+    const joinedList = store.challengeParticipants[cleanedId] ?? [];
+    if (profileId && joinedList.includes(profileId)) {
+      return { ...target, joinedByUser: true };
+    }
+    if (profileId) {
+      joinedList.push(profileId);
+      store.challengeParticipants[cleanedId] = joinedList;
+    }
     target.participants += 1;
-    return target;
+    return { ...target, joinedByUser: Boolean(profileId) };
   });
 }

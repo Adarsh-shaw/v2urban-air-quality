@@ -164,7 +164,9 @@ AirAware AI addresses this gap by:
 │       ├── Sidebar.tsx                # Responsive desktop/mobile navigation drawer
 │       └── TopBar.tsx                 # City search, browser geolocation, alerts, theme toggle
 ├── tests/
-│   ├── api.test.ts                    # Express endpoint integration & CORS tests
+│   ├── accessibility_ui.test.ts       # WCAG 2.2 AA, dark-mode CSS, iframe & security checks
+│   ├── ai_validation.test.ts          # Routine safety rules, AQI windows & missing-key error handling
+│   ├── api.test.ts                    # Express integration, rate-limit, persistence & CORS tests
 │   ├── impact.test.ts                 # AQI classification & impact calculator unit tests
 │   └── security.test.ts               # Sanitization, prompt-injection, and moderation tests
 ├── .env.example                       # Environment variable template
@@ -273,7 +275,9 @@ npm test
 Test coverage across `/tests`:
 - **`tests/security.test.ts`**: HTML/script stripping, prompt-injection detection, community PII/URL moderation, profile ID and coordinate validation.
 - **`tests/impact.test.ts`**: US EPA AQI tier classification, monthly/yearly CO₂ math consistency, and out-of-range input clamping.
-- **`tests/api.test.ts`**: Live Express integration tests for `/api/health`, coordinate rejection, full `PUT -> GET -> DELETE` profile lifecycle, empty/malicious AI query rejection, community report moderation, and CORS enforcement.
+- **`tests/ai_validation.test.ts`**: Routine safety overrides when AQI >= 151, optimal/peak outdoor window detection, and honest missing-key error propagation.
+- **`tests/accessibility_ui.test.ts`**: HTML metadata, Tailwind v4 `@custom-variant dark`, `prefers-reduced-motion`, chart data-table alternative, skip link, and zero client-side key exposure.
+- **`tests/api.test.ts`**: Live Express integration tests for `/api/health`, `/api/locations/search`, `/api/impact/calculate`, coordinate rejection, full `PUT -> GET -> DELETE` profile lifecycle, rate-limit `429` enforcement, persistent per-profile community deduplication, and CORS enforcement.
 
 ---
 

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CheckCircle2, Settings, Trash2, UserCheck } from 'lucide-react';
+import { BellRing, CheckCircle2, Settings, Trash2, UserCheck } from 'lucide-react';
 import type {
   ActivityPreference,
   LifestyleType,
@@ -62,10 +62,34 @@ export function ProfileSettingsView({
   const [eveningReturn, setEveningReturn] = useState(
     profile.workSchoolSchedule.eveningReturn
   );
+  const [alertThresholdAqi, setAlertThresholdAqi] = useState<number>(
+    profile.alertThresholdAqi ?? 150
+  );
+  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(
+    profile.notificationsEnabled ?? false
+  );
 
   const [saving, setSaving] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const handleToggleNotifications = async () => {
+    if (notificationsEnabled) {
+      setNotificationsEnabled(false);
+      return;
+    }
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm === 'denied') {
+          setStatusMsg('Browser notifications were blocked. In-app alerts remain active.');
+        }
+      } catch {
+        // Ignore if browser restricts permission prompt
+      }
+    }
+    setNotificationsEnabled(true);
+  };
 
   const toggleItem = (list: string[], setter: (v: string[]) => void, id: string) => {
     setter(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
@@ -92,6 +116,8 @@ export function ProfileSettingsView({
           morningDeparture,
           eveningReturn,
         },
+        alertThresholdAqi,
+        notificationsEnabled,
       });
       setStatusMsg('Household preferences saved and applied across AI guidance & routines.');
     } finally {
@@ -256,6 +282,52 @@ export function ProfileSettingsView({
               <option value="moderate">Budget: Moderate</option>
               <option value="flexible">Budget: Flexible</option>
             </select>
+          </div>
+        </div>
+
+        {/* Hyperlocal AQI Alerts & Threshold */}
+        <div className="border-t border-slate-100 pt-5 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <BellRing className="h-4 w-4 text-sky-600 dark:text-sky-400" aria-hidden="true" />
+            <h2 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+              Hyperlocal Pollution Alert Threshold
+            </h2>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Notify when local AQI reaches:{' '}
+              <strong className="font-mono-num text-slate-900 dark:text-white">
+                {alertThresholdAqi}
+              </strong>
+              <input
+                type="range"
+                min={50}
+                max={300}
+                step={10}
+                value={alertThresholdAqi}
+                onChange={(e) => setAlertThresholdAqi(Number(e.target.value))}
+                className="mt-2 w-full accent-sky-600"
+              />
+            </label>
+
+            <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 dark:border-slate-700 dark:bg-slate-800">
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Personalized AQI Notifications
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={notificationsEnabled}
+                onClick={() => void handleToggleNotifications()}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  notificationsEnabled
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                }`}
+              >
+                {notificationsEnabled ? 'Enabled' : 'Off'}
+              </button>
+            </div>
           </div>
         </div>
 

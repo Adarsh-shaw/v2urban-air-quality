@@ -25,6 +25,7 @@ import { formatRelativeTimestamp } from '../utils/aqiUi';
 interface CommunityHubViewProps {
   community: CommunitySummary | null;
   activeLocation: LocationInfo;
+  profileId: string;
   onRefreshCommunity: () => void;
 }
 
@@ -38,6 +39,7 @@ const CATEGORY_LABELS: Record<ReportCategory, string> = {
 export function CommunityHubView({
   community,
   activeLocation,
+  profileId,
   onRefreshCommunity,
 }: CommunityHubViewProps) {
   const [filterCategory, setFilterCategory] = useState<'all' | ReportCategory>('all');
@@ -81,10 +83,10 @@ export function CommunityHubView({
     }
   };
 
-  const handleVerify = async (id: string) => {
-    if (verifiedIds.includes(id)) return;
+  const handleVerify = async (id: string, alreadyVerified?: boolean) => {
+    if (alreadyVerified || verifiedIds.includes(id)) return;
     try {
-      await verifyCommunityReportApi(id);
+      await verifyCommunityReportApi(id, profileId);
       setVerifiedIds((prev) => [...prev, id]);
       onRefreshCommunity();
     } catch {
@@ -92,10 +94,10 @@ export function CommunityHubView({
     }
   };
 
-  const handleJoinChallenge = async (id: string) => {
-    if (joinedIds.includes(id)) return;
+  const handleJoinChallenge = async (id: string, alreadyJoined?: boolean) => {
+    if (alreadyJoined || joinedIds.includes(id)) return;
     try {
-      await joinCommunityChallengeApi(id);
+      await joinCommunityChallengeApi(id, profileId);
       setJoinedIds((prev) => [...prev, id]);
       onRefreshCommunity();
     } catch {
@@ -271,7 +273,7 @@ export function CommunityHubView({
             </h2>
             <div className="mt-3 space-y-3">
               {(community?.challenges ?? []).map((chal) => {
-                const joined = joinedIds.includes(chal.id);
+                const joined = Boolean(chal.joinedByUser) || joinedIds.includes(chal.id);
                 return (
                   <div
                     key={chal.id}
@@ -294,7 +296,7 @@ export function CommunityHubView({
                       </span>
                       <button
                         type="button"
-                        onClick={() => void handleJoinChallenge(chal.id)}
+                        onClick={() => void handleJoinChallenge(chal.id, chal.joinedByUser)}
                         disabled={joined}
                         className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
                           joined
@@ -354,7 +356,7 @@ export function CommunityHubView({
             ) : (
               reports.map((rep) => {
                 const Icon = categoryIcon(rep.category);
-                const verified = verifiedIds.includes(rep.id);
+                const verified = Boolean(rep.verifiedByUser) || verifiedIds.includes(rep.id);
                 return (
                   <article
                     key={rep.id}
@@ -384,7 +386,7 @@ export function CommunityHubView({
                       <span>Shared by {rep.authorAlias}</span>
                       <button
                         type="button"
-                        onClick={() => void handleVerify(rep.id)}
+                        onClick={() => void handleVerify(rep.id, rep.verifiedByUser)}
                         disabled={verified}
                         className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                           verified

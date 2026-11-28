@@ -145,9 +145,14 @@ export async function calculateImpactApi(inputs: ImpactInputs): Promise<ImpactRe
   return parseJsonOrThrow<ImpactResult>(res);
 }
 
-export async function fetchCommunityApi(city?: string): Promise<CommunitySummary> {
+export async function fetchCommunityApi(
+  city?: string,
+  profileId?: string
+): Promise<CommunitySummary> {
   const qs = city ? `?city=${encodeURIComponent(city)}` : '';
-  const res = await fetch(`/api/community${qs}`);
+  const headers: Record<string, string> = {};
+  if (profileId) headers['X-Profile-Id'] = profileId;
+  const res = await fetch(`/api/community${qs}`, { headers });
   return parseJsonOrThrow<CommunitySummary>(res);
 }
 
@@ -168,17 +173,29 @@ export async function submitCommunityReportApi(payload: {
   return data.report;
 }
 
-export async function verifyCommunityReportApi(id: string): Promise<CommunityReport> {
+export async function verifyCommunityReportApi(
+  id: string,
+  profileId?: string
+): Promise<CommunityReport> {
+  const headers: Record<string, string> = {};
+  if (profileId) headers['X-Profile-Id'] = profileId;
   const res = await fetch(`/api/community/reports/${encodeURIComponent(id)}/verify`, {
     method: 'POST',
+    headers,
   });
   const data = await parseJsonOrThrow<{ report: CommunityReport }>(res);
   return data.report;
 }
 
-export async function joinCommunityChallengeApi(id: string): Promise<CommunityChallenge> {
+export async function joinCommunityChallengeApi(
+  id: string,
+  profileId?: string
+): Promise<CommunityChallenge> {
+  const headers: Record<string, string> = {};
+  if (profileId) headers['X-Profile-Id'] = profileId;
   const res = await fetch(`/api/community/challenges/${encodeURIComponent(id)}/join`, {
     method: 'POST',
+    headers,
   });
   const data = await parseJsonOrThrow<{ challenge: CommunityChallenge }>(res);
   return data.challenge;

@@ -1,15 +1,28 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Sparkles, X } from 'lucide-react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { BellRing, Sparkles, X } from 'lucide-react';
 import { AIAssistantPanel } from './components/AIAssistantPanel';
-import { CommunityHubView } from './components/CommunityHubView';
-import { DailyPlannerView } from './components/DailyPlannerView';
 import { DashboardView } from './components/DashboardView';
-import { ImpactCalculatorView } from './components/ImpactCalculatorView';
-import { IndoorOptimizerView } from './components/IndoorOptimizerView';
-import { MobilityAdvisorView } from './components/MobilityAdvisorView';
-import { ProfileSettingsView } from './components/ProfileSettingsView';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
+
+const CommunityHubView = lazy(() =>
+  import('./components/CommunityHubView').then((m) => ({ default: m.CommunityHubView }))
+);
+const DailyPlannerView = lazy(() =>
+  import('./components/DailyPlannerView').then((m) => ({ default: m.DailyPlannerView }))
+);
+const ImpactCalculatorView = lazy(() =>
+  import('./components/ImpactCalculatorView').then((m) => ({ default: m.ImpactCalculatorView }))
+);
+const IndoorOptimizerView = lazy(() =>
+  import('./components/IndoorOptimizerView').then((m) => ({ default: m.IndoorOptimizerView }))
+);
+const MobilityAdvisorView = lazy(() =>
+  import('./components/MobilityAdvisorView').then((m) => ({ default: m.MobilityAdvisorView }))
+);
+const ProfileSettingsView = lazy(() =>
+  import('./components/ProfileSettingsView').then((m) => ({ default: m.ProfileSettingsView }))
+);
 import {
   calculateImpactApi,
   deleteProfileApi,
@@ -58,6 +71,8 @@ const INITIAL_PROFILE: UserProfile = {
     morningDeparture: '08:00',
     eveningReturn: '18:30',
   },
+  alertThresholdAqi: 150,
+  notificationsEnabled: false,
   updatedAt: new Date().toISOString(),
 };
 
@@ -130,14 +145,37 @@ export default function App() {
     []
   );
 
+  const lastNotifiedKeyRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!env || !profile.notificationsEnabled) return;
+    const threshold = profile.alertThresholdAqi ?? 150;
+    if (env.aqi < threshold) return;
+
+    const hourBucket = new Date().toISOString().slice(0, 13);
+    const dedupKey = `${env.location.id}:${hourBucket}:${threshold}`;
+    if (lastNotifiedKeyRef.current === dedupKey) return;
+    lastNotifiedKeyRef.current = dedupKey;
+
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      try {
+        new Notification(`AirAware AI Alert · ${env.location.name}`, {
+          body: `US AQI is ${env.aqi} (${env.severity.shortLabel}). Limit outdoor exertion and run indoor filtration.`,
+        });
+      } catch {
+        // Ignore if environment disallows constructor
+      }
+    }
+  }, [env, profile.notificationsEnabled, profile.alertThresholdAqi]);
+
   const refreshCommunity = useCallback(async () => {
     try {
-      const summary = await fetchCommunityApi();
+      const summary = await fetchCommunityApi(undefined, profileId);
       setCommunity(summary);
     } catch {
       // Ignore transient error
     }
-  }, []);
+  }, [profileId]);
 
   useEffect(() => {
     let active = true;
@@ -232,6 +270,32 @@ export default function App() {
           />
 
           <main id="main-content" className="flex-1 p-4 sm:p-6">
+            {/* Personalized Threshold Alert Banner when enabled & exceeded */}
+            {env &&
+              profile.notificationsEnabled &&
+              env.aqi >= (profile.alertThresholdAqi ?? 150) && (
+                <div
+                  role="alert"
+                  className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/90 px-4 py-3 text-xs text-rose-950 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-100"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <BellRing className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" aria-hidden="true" />
+                    <span>
+                      <strong>Threshold Alert ({env.location.name}):</strong> Local AQI is{' '}
+                      <span className="font-mono-num font-bold">{env.aqi}</span> (above your{' '}
+                      <span className="font-mono-num">{profile.alertThresholdAqi ?? 150}</span> alert setting). Prefer indoor filtration and N95/FFP2 protection outdoors.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('planner')}
+                    className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 whitespace-nowrap"
+                  >
+                    View Protective Plan
+                  </button>
+                </div>
+              )}
+
             {/* Non-intrusive inline onboarding banner for first-time households */}
             {!hasSavedProfile && !dismissedOnboardingBanner && activeSection === 'home' && (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50/80 px-4 py-3 text-xs text-sky-950 dark:border-sky-900/60 dark:bg-sky-950/30 dark:text-sky-100">
@@ -320,49 +384,59 @@ export default function App() {
               </div>
             )}
 
-            {activeSection === 'planner' && (
-              <DailyPlannerView
-                env={env}
-                profile={profile}
-                plan={routinePlan}
-                onPlanUpdated={setRoutinePlan}
-                onGoToProfile={() => setActiveSection('profile')}
-              />
-            )}
+            <Suspense
+              fallback={
+                <div className="space-y-4 animate-pulse" aria-label="Loading module">
+                  <div className="h-36 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+                  <div className="h-64 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+                </div>
+              }
+            >
+              {activeSection === 'planner' && (
+                <DailyPlannerView
+                  env={env}
+                  profile={profile}
+                  plan={routinePlan}
+                  onPlanUpdated={setRoutinePlan}
+                  onGoToProfile={() => setActiveSection('profile')}
+                />
+              )}
 
-            {activeSection === 'indoor' && (
-              <IndoorOptimizerView env={env} profile={profile} />
-            )}
+              {activeSection === 'indoor' && (
+                <IndoorOptimizerView env={env} profile={profile} />
+              )}
 
-            {activeSection === 'mobility' && (
-              <MobilityAdvisorView env={env} profile={profile} />
-            )}
+              {activeSection === 'mobility' && (
+                <MobilityAdvisorView env={env} profile={profile} />
+              )}
 
-            {activeSection === 'calculator' && (
-              <ImpactCalculatorView
-                inputs={impactInputs}
-                result={impactResult}
-                onChangeInputs={setImpactInputs}
-                onResultUpdated={setImpactResult}
-              />
-            )}
+              {activeSection === 'calculator' && (
+                <ImpactCalculatorView
+                  inputs={impactInputs}
+                  result={impactResult}
+                  onChangeInputs={setImpactInputs}
+                  onResultUpdated={setImpactResult}
+                />
+              )}
 
-            {activeSection === 'community' && (
-              <CommunityHubView
-                community={community}
-                activeLocation={profile.city}
-                onRefreshCommunity={() => void refreshCommunity()}
-              />
-            )}
+              {activeSection === 'community' && (
+                <CommunityHubView
+                  community={community}
+                  activeLocation={profile.city}
+                  profileId={profileId}
+                  onRefreshCommunity={() => void refreshCommunity()}
+                />
+              )}
 
-            {activeSection === 'profile' && (
-              <ProfileSettingsView
-                profile={profile}
-                hasSavedProfile={hasSavedProfile}
-                onSaveProfile={handleSaveProfile}
-                onDeleteProfile={handleDeleteProfile}
-              />
-            )}
+              {activeSection === 'profile' && (
+                <ProfileSettingsView
+                  profile={profile}
+                  hasSavedProfile={hasSavedProfile}
+                  onSaveProfile={handleSaveProfile}
+                  onDeleteProfile={handleDeleteProfile}
+                />
+              )}
+            </Suspense>
           </main>
         </div>
       </div>
