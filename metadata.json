@@ -1,0 +1,6 @@
+{
+  "name": "AirAware AI",
+  "description": "Intelligent clean air companion helping families navigate winter smog and urban air pollution with live AQI insights, Gemini AI guidance, personalized routines, indoor air optimization, and low-emission lifestyle planning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
